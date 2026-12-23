@@ -1,0 +1,41 @@
+name: Watchface bauen
+on:
+  push:
+    paths: ['watchface.zip', '.github/workflows/build.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g @zeppos/zeus-cli@1.10.3
+      - name: Bauen
+        run: |
+          mkdir src && unzip -q watchface.zip -d src && cd src
+          sed -i "s/\"code\": *[0-9]*/\"code\": ${GITHUB_RUN_NUMBER}/; s/\"name\": *\"1\.0\.0\"/\"name\": \"1.0.${GITHUB_RUN_NUMBER}\"/" app.json
+          zeus build 2>&1 | tee ../build.log
+          ls -R dist
+      - name: Installationsseite
+        run: |
+          ZAB=$(ls src/dist/*.zab | head -1)
+          test -n "$ZAB" || { echo "Kein Paket gebaut"; exit 1; }
+          mkdir tmp site && unzip -q "$ZAB" -d tmp && ls -lR tmp
+          ZPK=$(find tmp -name '*.zpk' | head -1)
+          test -n "$ZPK" || { echo "Keine .zpk im Paket"; exit 1; }
+          cp "$ZPK" "site/regenbogen-${GITHUB_RUN_NUMBER}.zpk"
+          sed "s/__FILE__/regenbogen-${GITHUB_RUN_NUMBER}.zpk/; s/__VER__/1.0.${GITHUB_RUN_NUMBER}/" src/page.html > site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
