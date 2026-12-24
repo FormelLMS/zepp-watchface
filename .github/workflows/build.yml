@@ -20,9 +20,16 @@ jobs:
         run: |
           mkdir src && unzip -q watchface.zip -d src
           mv src/trinken app
+          ZPM=$(find "$(npm root -g)" -path '*@zeppos/zpm/bin/index.js' | head -1)
+          test -n "$ZPM" || { echo "zpm nicht gefunden"; exit 1; }
           for d in src app; do
             sed -i "s/\"code\": *[0-9]*/\"code\": ${GITHUB_RUN_NUMBER}/; s/\"name\": *\"1\.0\.0\"/\"name\": \"1.0.${GITHUB_RUN_NUMBER}\"/" $d/app.json
-            (cd $d && zeus build)
+            if [ $d = app ]; then
+              # Apps nimmt Zepp per QR-Code nur als Preview-Paket an
+              (cd $d && node "$ZPM" preview .)
+            else
+              (cd $d && zeus build)
+            fi
           done
       - name: Installationsseiten
         run: |
