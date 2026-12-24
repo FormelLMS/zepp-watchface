@@ -18,33 +18,20 @@ jobs:
       - run: npm install -g @zeppos/zeus-cli@1.10.3
       - name: Bauen
         run: |
-          mkdir src && unzip -q watchface.zip -d src
-          mv src/trinken app
-          ZPM=$(find "$(npm root -g)" -path '*@zeppos/zpm/bin/index.js' | head -1)
-          test -n "$ZPM" || { echo "zpm nicht gefunden"; exit 1; }
-          for d in src app; do
-            sed -i "s/\"code\": *[0-9]*/\"code\": ${GITHUB_RUN_NUMBER}/; s/\"name\": *\"1\.0\.0\"/\"name\": \"1.0.${GITHUB_RUN_NUMBER}\"/" $d/app.json
-            if [ $d = app ]; then
-              # Apps nimmt Zepp per QR-Code nur als Preview-Paket an
-              (cd $d && node "$ZPM" preview .)
-            else
-              (cd $d && zeus build)
-            fi
-          done
-      - name: Installationsseiten
+          set -o pipefail
+          mkdir src && unzip -q watchface.zip -d src && cd src
+          rm -rf trinken   # die Trink-App hat ein eigenes Repo
+          sed -i "s/\"code\": *[0-9]*/\"code\": ${GITHUB_RUN_NUMBER}/; s/\"name\": *\"1\.0\.0\"/\"name\": \"1.0.${GITHUB_RUN_NUMBER}\"/" app.json
+          zeus build 2>&1 | tee ../build.log
+      - name: Installationsseite
         run: |
-          mkdir site
-          seite() { # Ordner Dateiname Seite Titel LinkZiel LinkText
-            ZAB=$(ls $1/dist/*.zab | head -1)
-            test -n "$ZAB" || { echo "Kein Paket in $1"; exit 1; }
-            rm -rf tmp && mkdir tmp && unzip -q "$ZAB" -d tmp
-            ZPK=$(find tmp -name '*.zpk' | head -1)
-            test -n "$ZPK" || { echo "Keine .zpk in $1"; exit 1; }
-            cp "$ZPK" "site/$2-${GITHUB_RUN_NUMBER}.zpk"
-            sed "s/__FILE__/$2-${GITHUB_RUN_NUMBER}.zpk/; s/__VER__/1.0.${GITHUB_RUN_NUMBER}/; s/__TITLE__/$4/g; s/__OTHERNAME__/$6/; s/__OTHER__/$5/" src/page.html > site/$3
-          }
-          seite src regenbogen index.html Regenbogen trinken.html "Zur Trink-App"
-          seite app trinken trinken.html Trinken index.html "Zum Watchface"
+          ZAB=$(ls src/dist/*.zab | head -1)
+          test -n "$ZAB" || { echo "Kein Paket gebaut"; exit 1; }
+          mkdir tmp site && unzip -q "$ZAB" -d tmp
+          ZPK=$(find tmp -name '*.zpk' | head -1)
+          test -n "$ZPK" || { echo "Keine .zpk im Paket"; exit 1; }
+          cp "$ZPK" "site/regenbogen-${GITHUB_RUN_NUMBER}.zpk"
+          sed "s/__FILE__/regenbogen-${GITHUB_RUN_NUMBER}.zpk/; s/__VER__/1.0.${GITHUB_RUN_NUMBER}/" src/page.html > site/index.html
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
